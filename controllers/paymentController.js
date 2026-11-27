@@ -28,7 +28,13 @@ const createOrder = async (req, res) => {
             status: 'pending'
         });
 
-        res.json(order);
+        // ✅ FIX: Backend se frontend ko Key ID bhejo (Secret kabhi mat bhejo)
+        res.json({
+            id: order.id,
+            amount: order.amount,
+            currency: order.currency,
+            key_id: process.env.RAZORPAY_KEY_ID // Public key
+        });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }

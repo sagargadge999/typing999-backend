@@ -3,6 +3,7 @@ const router = express.Router();
 const { getPassages, getLessons, getObjectiveQuestions } = require('../controllers/contentController');
 const { protect } = require('../middleware/authMiddleware');
 const Content = require('../models/Content');
+const Config = require('../models/Config');
 
 // ✅ PROTECTED ROUTES (User data fetch karne ke liye)
 router.get('/passages', protect, getPassages);
@@ -19,6 +20,17 @@ router.get('/last-updated', async (req, res) => {
         });
     } catch (e) {
         res.json({ lastUpdated: 0 });
+    }
+});
+
+// ✅ NAYA ROUTE: Dynamic Payment Config (Rates & Razorpay Key)
+// User panel is route se live prices fetch karega
+router.get('/payment-config', async (req, res) => {
+    try {
+        const config = await Config.findOne({ key: 'payment' });
+        res.json(config ? config.value : {});
+    } catch (e) {
+        res.json({});
     }
 });
 
