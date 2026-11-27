@@ -12,19 +12,13 @@ exports.getStats = async (req, res) => {
         const totalUsers = await User.countDocuments();
         const payments = await Payment.find({ status: 'success' });
         const totalIncome = payments.reduce((acc, curr) => acc + curr.amount, 0);
-
-        // Extra stats jo dashboard me chahiye
         const totalPassages = await Content.countDocuments({ type: 'passage' });
         const totalLessons = await Content.countDocuments({ type: 'lesson' });
         const totalQuestions = await Content.countDocuments({ type: 'objective' });
 
         res.json({
-            totalUsers,
-            totalIncome,
-            totalPayments: payments.length,
-            totalPassages,
-            totalLessons,
-            totalQuestions
+            totalUsers, totalIncome, totalPayments: payments.length,
+            totalPassages, totalLessons, totalQuestions
         });
     } catch (error) { res.status(500).json({ message: error.message }); }
 };
@@ -42,32 +36,23 @@ exports.getUsers = async (req, res) => {
 exports.createUser = async (req, res) => {
     try {
         const { name, email, password, courses, days, amount } = req.body;
-        if (!name || !email || !password) {
-            return res.status(400).json({ message: 'Name, email, password required' });
-        }
+        if (!name || !email || !password) return res.status(400).json({ message: 'Name, email, password required' });
         const exists = await User.findOne({ email });
         if (exists) return res.status(400).json({ message: 'Email already registered' });
 
         const salt = await bcrypt.genSalt(10);
         const hashed = await bcrypt.hash(password, salt);
-
         const user = await User.create({ name, email, password: hashed });
 
-        // Agar subscription deni hai
         if (courses && Array.isArray(courses) && courses.length > 0) {
             const expiryDate = Date.now() + ((days || 30) * 24 * 60 * 60 * 1000);
             courses.forEach(courseId => { user.courses.set(courseId, expiryDate); });
             await user.save();
-
             await Payment.create({
-                userId: user._id,
-                razorpayOrderId: 'ADMIN-' + Date.now(),
-                amount: amount || 0,
-                courses: courses,
-                status: 'success'
+                userId: user._id, razorpayOrderId: 'ADMIN-' + Date.now(),
+                amount: amount || 0, courses: courses, status: 'success'
             });
         }
-
         res.status(201).json({ _id: user._id, name: user.name, email: user.email });
     } catch (error) { res.status(500).json({ message: error.message }); }
 };
@@ -82,10 +67,7 @@ exports.deleteUser = async (req, res) => {
 
 exports.forceLogout = async (req, res) => {
     try {
-        await User.findByIdAndUpdate(req.params.id, {
-            activeSession: null,
-            lastActive: 0
-        });
+        await User.findByIdAndUpdate(req.params.id, { activeSession: null, lastActive: 0 });
         res.json({ message: 'User force logged out' });
     } catch (error) { res.status(500).json({ message: error.message }); }
 };
@@ -93,8 +75,7 @@ exports.forceLogout = async (req, res) => {
 exports.getActiveSessions = async (req, res) => {
     try {
         const fiveMinsAgo = Date.now() - (5 * 60 * 1000);
-        const activeUsers = await User.find({ lastActive: { $gte: fiveMinsAgo } })
-            .select('name email lastActive activeSession');
+        const activeUsers = await User.find({ lastActive: { $gte: fiveMinsAgo } }).select('name email lastActive activeSession');
         res.json(activeUsers);
     } catch (error) { res.status(500).json({ message: error.message }); }
 };
@@ -104,15 +85,10 @@ exports.getActiveSessions = async (req, res) => {
 // ============================================================
 exports.getAllSubscriptions = async (req, res) => {
     try {
-        const users = await User.find({ 'courses.0': { $exists: true } })
-            .select('name email courses');
+        const users = await User.find({ 'courses.0': { $exists: true } }).select('name email courses');
         const result = {};
         users.forEach(u => {
-            result[u._id] = {
-                name: u.name,
-                email: u.email,
-                courses: u.courses || {}
-            };
+            result[u._id] = { name: u.name, email: u.email, courses: u.courses || {} };
         });
         res.json(result);
     } catch (error) { res.status(500).json({ message: error.message }); }
@@ -122,25 +98,18 @@ exports.manualUserAccess = async (req, res) => {
     try {
         const { id } = req.params;
         const { courses, days, amount } = req.body;
-
         const user = await User.findById(id);
         if (!user) return res.status(404).json({ message: 'User not found' });
 
         const expiryDate = Date.now() + ((days || 30) * 24 * 60 * 60 * 1000);
-
         if (courses && Array.isArray(courses) && courses.length > 0) {
             courses.forEach(courseId => { user.courses.set(courseId, expiryDate); });
             await user.save();
-
             await Payment.create({
-                userId: id,
-                razorpayOrderId: 'ADMIN-' + Date.now(),
-                amount: amount || 0,
-                courses: courses,
-                status: 'success'
+                userId: id, razorpayOrderId: 'ADMIN-' + Date.now(),
+                amount: amount || 0, courses: courses, status: 'success'
             });
         }
-
         res.json({ message: 'Access granted successfully!', courses: user.courses });
     } catch (error) { res.status(500).json({ message: error.message }); }
 };
@@ -156,7 +125,7 @@ exports.clearUserAccess = async (req, res) => {
 };
 
 // ============================================================
-// CONTENT (Passages, Lessons, Objective)
+// CONTENT
 // ============================================================
 exports.getContent = async (req, res) => {
     try {
@@ -192,7 +161,7 @@ exports.deleteContent = async (req, res) => {
 };
 
 // ============================================================
-// CONFIG (social, contact, promotions, payment, pyq, conjuncts, special)
+// CONFIG (PROMOTIONS MERGE LOGIC ADDED)
 // ============================================================
 exports.getConfig = async (req, res) => {
     try {
@@ -205,19 +174,28 @@ exports.saveConfig = async (req, res) => {
     try {
         const { key } = req.params;
         const { value } = req.body;
+        
         let config = await Config.findOne({ key });
+        
         if (config) {
-            config.value = value;
+            // ✅ FIX: Promotions me purane + naye merge honge (overwrite nahi)
+            if (key === 'promotions') {
+                config.value = { ...config.value, ...value };
+                config.markModified('value');
+            } else {
+                config.value = value;
+            }
             await config.save();
         } else {
             config = await Config.create({ key, value });
         }
+        
         res.json(config.value);
     } catch (error) { res.status(500).json({ message: error.message }); }
 };
 
 // ============================================================
-// PAYMENT REQUESTS (Income / History)
+// PAYMENTS
 // ============================================================
 exports.getPaymentRequests = async (req, res) => {
     try {
@@ -236,78 +214,52 @@ exports.deletePayment = async (req, res) => {
 };
 
 // ============================================================
-// PYQ (Sub-Exams & Questions) — Config me store karenge
+// PYQ, CONJUNCTS, SPECIAL OBJECTIVES (Config Store)
 // ============================================================
 exports.getPyqSubExams = async (req, res) => {
-    try {
-        const c = await Config.findOne({ key: 'pyq_sub_exams' });
-        res.json(c ? c.value : {});
-    } catch (error) { res.status(500).json({ message: error.message }); }
+    try { const c = await Config.findOne({ key: 'pyq_sub_exams' }); res.json(c ? c.value : {}); }
+    catch (error) { res.status(500).json({ message: error.message }); }
 };
-
 exports.savePyqSubExams = async (req, res) => {
     try {
-        const { value } = req.body;
         let c = await Config.findOne({ key: 'pyq_sub_exams' });
-        if (c) { c.value = value; await c.save(); }
-        else { c = await Config.create({ key: 'pyq_sub_exams', value }); }
+        if (c) { c.value = req.body.value; await c.save(); } else { c = await Config.create({ key: 'pyq_sub_exams', value: req.body.value }); }
         res.json(c.value);
     } catch (error) { res.status(500).json({ message: error.message }); }
 };
 
 exports.getPyqQuestions = async (req, res) => {
-    try {
-        const c = await Config.findOne({ key: 'pyq_questions' });
-        res.json(c ? c.value : {});
-    } catch (error) { res.status(500).json({ message: error.message }); }
+    try { const c = await Config.findOne({ key: 'pyq_questions' }); res.json(c ? c.value : {}); }
+    catch (error) { res.status(500).json({ message: error.message }); }
 };
-
 exports.savePyqQuestions = async (req, res) => {
     try {
-        const { value } = req.body;
         let c = await Config.findOne({ key: 'pyq_questions' });
-        if (c) { c.value = value; await c.save(); }
-        else { c = await Config.create({ key: 'pyq_questions', value }); }
+        if (c) { c.value = req.body.value; await c.save(); } else { c = await Config.create({ key: 'pyq_questions', value: req.body.value }); }
         res.json(c.value);
     } catch (error) { res.status(500).json({ message: error.message }); }
 };
 
-// ============================================================
-// MARATHI CONJUNCTS
-// ============================================================
 exports.getConjuncts = async (req, res) => {
-    try {
-        const c = await Config.findOne({ key: 'marathi_conjuncts' });
-        res.json(c ? c.value : {});
-    } catch (error) { res.status(500).json({ message: error.message }); }
+    try { const c = await Config.findOne({ key: 'marathi_conjuncts' }); res.json(c ? c.value : {}); }
+    catch (error) { res.status(500).json({ message: error.message }); }
 };
-
 exports.saveConjuncts = async (req, res) => {
     try {
-        const { value } = req.body;
         let c = await Config.findOne({ key: 'marathi_conjuncts' });
-        if (c) { c.value = value; await c.save(); }
-        else { c = await Config.create({ key: 'marathi_conjuncts', value }); }
+        if (c) { c.value = req.body.value; await c.save(); } else { c = await Config.create({ key: 'marathi_conjuncts', value: req.body.value }); }
         res.json(c.value);
     } catch (error) { res.status(500).json({ message: error.message }); }
 };
 
-// ============================================================
-// SPECIAL OBJECTIVES
-// ============================================================
 exports.getSpecialObjectives = async (req, res) => {
-    try {
-        const c = await Config.findOne({ key: 'special_objectives' });
-        res.json(c ? c.value : {});
-    } catch (error) { res.status(500).json({ message: error.message }); }
+    try { const c = await Config.findOne({ key: 'special_objectives' }); res.json(c ? c.value : {}); }
+    catch (error) { res.status(500).json({ message: error.message }); }
 };
-
 exports.saveSpecialObjectives = async (req, res) => {
     try {
-        const { value } = req.body;
         let c = await Config.findOne({ key: 'special_objectives' });
-        if (c) { c.value = value; await c.save(); }
-        else { c = await Config.create({ key: 'special_objectives', value }); }
+        if (c) { c.value = req.body.value; await c.save(); } else { c = await Config.create({ key: 'special_objectives', value: req.body.value }); }
         res.json(c.value);
     } catch (error) { res.status(500).json({ message: error.message }); }
 };
