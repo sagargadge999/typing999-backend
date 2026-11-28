@@ -54,4 +54,14 @@ router.get('/config/promotions', async (req, res) => {
     } catch (e) { res.json({}); }
 });
 
+// ============================================================
+// ✅ 6. CONJUNCTS (NEW - Admin panel se save hue conjuncts user panel ko bhejne ke liye)
+// ============================================================
+router.get('/conjuncts', async (req, res) => {
+    try {
+        const c = await Config.findOne({ key: 'marathi_conjuncts' });
+        res.json(c ? c.value : {});
+    } catch (e) { res.json({}); }
+});
+
 module.exports = router;
