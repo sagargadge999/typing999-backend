@@ -22,18 +22,31 @@ const getLessons = async (req, res) => {
     }
 };
 
-// Get Objective Questions
+// ✅ UPDATED: Get Objective Questions (Supports Speed for Special Objectives & PYQ)
 const getObjectiveQuestions = async (req, res) => {
     try {
-        const { language, count } = req.query;
+        const { language, count, speed } = req.query;
+        
+        let query = { type: 'objective', language };
+        
+        // Agar speed query me aayi hai (Special Objectives ke liye)
+        if (speed) {
+            query.speed = speed;
+            query.isSpecial = true; 
+        } else {
+            // Normal test me sirf non-special dikhana hai
+            query.isSpecial = { $ne: true }; 
+        }
+
         if (count && count !== 'all') {
             const questions = await Content.aggregate([
-                { $match: { type: 'objective', language: language } },
+                { $match: query },
                 { $sample: { size: parseInt(count) } }
             ]);
             return res.json(questions);
         }
-        const questions = await Content.find({ type: 'objective', language });
+        
+        const questions = await Content.find(query);
         res.json(questions);
     } catch (error) {
         res.status(500).json({ message: error.message });

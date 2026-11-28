@@ -6,8 +6,17 @@ const contentSchema = new mongoose.Schema({
     speed: { type: String },
     title: { type: String },
     content: { type: String },
-    questions: { type: Array },
+    
+    // ✅ YE NAYI FIELDS ADD KI HAIN (Objective Questions ke liye)
+    question: { type: String },
+    english: { type: String },
+    marathi: { type: String },
+    hindi: { type: String },
+    options: { type: Array, default: [] },
+    correctAnswer: { type: Number },
+    isSpecial: { type: Boolean, default: false },
+
     isPremium: { type: Boolean, default: true }
-});
+}, { timestamps: true });
 
 module.exports = mongoose.model('Content', contentSchema);
