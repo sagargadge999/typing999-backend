@@ -1,6 +1,8 @@
 const express = require('express');
 const dotenv = require('dotenv');
 const cors = require('cors');
+const http = require('http');
+const { Server } = require('socket.io');
 const connectDB = require('./config/db');
 
 // Environment variables load karein
@@ -10,12 +12,22 @@ dotenv.config();
 connectDB();
 
 const app = express();
+const server = http.createServer(app);
 
-// ============================================================
-// MIDDLEWARE
-// ============================================================
+// ✅ Socket.io Setup
+const io = new Server(server, {
+    cors: {
+        origin: "*", // Production me apna Vercel URL daal dena
+        methods: ["GET", "POST", "PUT", "DELETE"]
+    }
+});
+
+// Middleware
 app.use(cors());
-app.use(express.json({ limit: '10mb' })); // JSON data limit badha di taaki base64 images save ho sake
+app.use(express.json({ limit: '10mb' }));
+
+// Socket.io instance ko routes/controllers ke liye available karwao
+app.set('socketio', io);
 
 // ============================================================
 // ROUTES
@@ -24,29 +36,29 @@ app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/content', require('./routes/contentRoutes'));
 app.use('/api/test', require('./routes/testRoutes'));
 app.use('/api/payment', require('./routes/paymentRoutes'));
-
-// ✅ NAYA: Admin Panel ke liye routes
 app.use('/api/admin', require('./routes/adminRoutes'));
 
-// ============================================================
-// BASE ROUTE (Health Check)
-// ============================================================
+// Health Check
 app.get('/', (req, res) => {
     res.send('Typing 999 Backend API is running perfectly! 🚀');
 });
 
-// ============================================================
-// GLOBAL ERROR HANDLER
-// ============================================================
+// Global Error Handler
 app.use((err, req, res, next) => {
     console.error('❌ Server Error:', err.stack);
     res.status(500).json({ message: 'Something went wrong!' });
 });
 
-// ============================================================
+// Socket Connection
+io.on('connection', (socket) => {
+    console.log('🔌 Client connected:', socket.id);
+    socket.on('disconnect', () => {
+        console.log('❌ Client disconnected:', socket.id);
+    });
+});
+
 // START SERVER
-// ============================================================
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
+server.listen(PORT, () => {
     console.log(`🚀 Server running on port ${PORT}`);
 });
