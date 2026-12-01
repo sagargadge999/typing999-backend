@@ -1,6 +1,5 @@
 const Content = require('../models/Content');
 
-// Get Passages (by lang & speed)
 const getPassages = async (req, res) => {
     try {
         const { language, speed } = req.query;
@@ -11,7 +10,6 @@ const getPassages = async (req, res) => {
     }
 };
 
-// Get Lessons
 const getLessons = async (req, res) => {
     try {
         const { language } = req.query;
@@ -22,20 +20,21 @@ const getLessons = async (req, res) => {
     }
 };
 
-// ✅ UPDATED: Get Objective Questions (Supports Speed for Special Objectives & PYQ)
 const getObjectiveQuestions = async (req, res) => {
     try {
-        const { language, count, speed } = req.query;
+        const { language, count, speed, special } = req.query;
         
         let query = { type: 'objective', language };
         
-        // Agar speed query me aayi hai (Special Objectives ke liye)
         if (speed) {
             query.speed = speed;
-            query.isSpecial = true; 
-        } else {
-            // Normal test me sirf non-special dikhana hai
-            query.isSpecial = { $ne: true }; 
+        }
+        
+        // ✅ Yahan special=true ya false ke hisaab se filter hoga
+        if (special === 'true') {
+            query.isSpecial = true;
+        } else if (special === 'false') {
+            query.isSpecial = false;
         }
 
         if (count && count !== 'all') {

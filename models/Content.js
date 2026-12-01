@@ -12,7 +12,7 @@ const contentSchema = new mongoose.Schema({
     english: { type: String },
     marathi: { type: String },
     hindi: { type: String },
-    options: { type: Array, default: [] },
+    options: { type: [String], default: [] },
     correctAnswer: { type: Number },
     isSpecial: { type: Boolean, default: false },
 
